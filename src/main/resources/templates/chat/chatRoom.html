@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Chat Room</title>
+    <style>
+        * { margin: 0; padding: 0; }
+
+        /* 헤더 스타일 */
+        .chat_wrap .header { 
+            font-size: 14px; 
+            padding: 15px 0; 
+            background: #F18C7E; 
+            color: white; 
+            text-align: center; 
+        }
+
+        /* 채팅 영역 스타일 */
+        .chat_wrap .chat { padding-bottom: 80px; }
+        .chat_wrap .chat ul { width: 100%; list-style: none; padding: 0; }
+        .chat_wrap .chat ul li { width: 100%; }
+        .chat_wrap .chat ul li.left { text-align: left; }
+        .chat_wrap .chat ul li.right { text-align: right; }
+
+        .chat_wrap .chat ul li > div { font-size: 13px; }
+        .chat_wrap .chat ul li > div.sender { 
+            margin: 10px 20px 0 20px; 
+            font-weight: bold; 
+        }
+        .chat_wrap .chat ul li > div.message { 
+            display: inline-block; 
+            word-break: break-all; 
+            margin: 5px 20px; 
+            max-width: 75%; 
+            border: 1px solid #888; 
+            padding: 10px; 
+            border-radius: 5px; 
+            background-color: #FCFCFC; 
+            color: #555; 
+            text-align: left; 
+        }
+
+        /* 입력 영역 스타일 */
+        .chat_wrap .input-div { 
+            position: fixed; 
+            bottom: 0; 
+            width: 100%; 
+            background-color: #FFF; 
+            text-align: center; 
+            border-top: 1px solid #F18C7E; 
+            padding: 10px; 
+        }
+        .chat_wrap .input-div input[type="text"] { 
+            width: 70%; 
+            height: 30px; 
+            border: 1px solid #ccc; 
+            border-radius: 5px; 
+            padding: 5px; 
+            margin-right: 10px; 
+        }
+        .chat_wrap .input-div button { 
+            height: 40px; 
+            padding: 0 15px; 
+            border: none; 
+            border-radius: 5px; 
+            background-color: #F18C7E; 
+            color: white; 
+            cursor: pointer; 
+        }
+        .chat_wrap .input-div button.quit { background-color: #FF5555; }
+        .chat_wrap .input-div button:hover { opacity: 0.9; }
+    </style>
+</head>
+<body>
+    <!-- 전체 채팅 래퍼 -->
+    <div class="chat_wrap">
+        <!-- 헤더 -->
+        <div class="header">
+            Chat Room
+        </div>
+
+        <!-- 채팅 메시지 영역 -->
+        <div class="chat">
+            <ul class="msgArea">
+                <!-- 메시지가 추가될 부분 -->
+            </ul>
+        </div>
+
+        <!-- 입력 영역 -->
+        <div class="input-div">
+            <input type="text" placeholder="보낼 메세지를 입력하세요." class="content">
+            <button type="button" class="sendBtn" onclick="sendMsg()">전송</button>
+            <button type="button" class="quit" onclick="quit()">방 나가기</button>
+        </div>
+    </div>
+</body>
+
+<script th:inline="javascript">
+    const myNickname = "chee";  // 본인 닉네임 설정
+
+    let messageCount = 0;  // 메시지 순서를 세는 변수
+
+    function enterRoom(socket) {
+        var enterMsg = {"type": "ENTER", "roomId": [[${room.roomId}]], "sender": myNickname, "msg": ""};
+        socket.send(JSON.stringify(enterMsg));
+    }
+
+    let socket = new WebSocket("ws://localhost:8080/ws/chat");
+
+    socket.onopen = function () {
+        console.log('open server!');
+        enterRoom(socket);
+    };
+
+    socket.onclose = function () {
+        console.log('disconnect');
+    };
+
+    socket.onerror = function (e) {
+        console.log(e);
+    };
+
+    // 메시지 수신 이벤트
+    socket.onmessage = function (e) {
+        const data = JSON.parse(e.data); // JSON 데이터를 객체로 변환
+        const msgArea = document.querySelector('.msgArea');
+
+        // 새로운 메시지 요소 생성
+        const newMsg = document.createElement('li');
+        
+        // 메시지 순서에 따라 정렬
+        if (messageCount % 2 === 0) {
+            newMsg.classList.add('left'); // 짝수번째 메시지는 오른쪽
+        } else {
+            newMsg.classList.add('right'); // 홀수번째 메시지는 왼쪽
+        }
+        messageCount++; // 메시지 수를 하나 증가시킴
+
+        // 보낸 사람 이름
+        const senderDiv = document.createElement('div');
+        senderDiv.classList.add('sender');
+        senderDiv.innerText = data.sender === myNickname ? "user" : "상대"; // 본인일 경우 "나", 상대방은 "상대"
+
+        // 메시지 내용
+        const msgContentDiv = document.createElement('div');
+        msgContentDiv.classList.add('message');
+        msgContentDiv.innerText = data.msg; // msg 값 삽입
+
+        // 요소를 li에 추가
+        newMsg.appendChild(senderDiv);
+        newMsg.appendChild(msgContentDiv);
+
+        // 메시지 영역에 추가
+        msgArea.appendChild(newMsg);
+    };
+
+    // 메시지 전송 이벤트
+    function sendMsg() {
+        const content = document.querySelector('.content').value;
+        if (!content.trim()) return; // 빈 메시지 전송 방지
+        const talkMsg = {"type": "TALK", "roomId": [[${room.roomId}]], "sender": myNickname, "msg": content};
+        socket.send(JSON.stringify(talkMsg));
+        document.querySelector('.content').value = ""; // 입력창 초기화
+    }
+
+    // Enter 키로 메시지 전송
+    document.querySelector('.content').addEventListener('keydown', function (event) {
+        if (event.key === "Enter") {
+            sendMsg();
+        }
+    });
+
+    // 방 나가기 이벤트
+    function quit() {
+        const quitMsg = {"type": "QUIT", "roomId": [[${room.roomId}]], "sender": myNickname, "msg": ""};
+        socket.send(JSON.stringify(quitMsg));
+        socket.close();
+        location.href = "/chat/chatList";
+    }
+</script>
+</html>
